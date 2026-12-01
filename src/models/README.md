@@ -117,3 +117,40 @@ raw = model.predict(X_all)
 predictions = postprocess_predictions(raw, test_df.set_index("timestamp_utc")["is_day"])
 save_predictions(predictions, model.name)
 ```
+
+## MLP: estado previo al ajuste final
+
+### Compatibilidad
+
+- No fueron necesarios cambios de compatibilidad: se mantienen sin modificar
+  `ModelInterface`, `REQUIRED_FEATURES` y el esquema congelado, la integración
+  en el registro, el postprocesado común, el índice de las predicciones y
+  `random_state=42`.
+- El MLP usa actualmente solo `REQUIRED_FEATURES`; cualquier elección de
+  características secundarias queda para un ajuste validado con 2014–2015.
+
+### Limitaciones e incidencias abiertas
+
+- **Pruebas y convergencia.** El resultado ya reportado de las pruebas
+  focalizadas del MLP es de 4 superadas. Solo
+  `test_mlp_trains_and_predicts_with_x_index` produjo un `ConvergenceWarning`
+  preexistente con datos sintéticos y `max_iter=500`; no representa un fallo
+  con los datos completos. Con el entrenamiento completo de 2014–2015 y la
+  configuración por defecto, el ajuste convergió en 45 iteraciones sin avisos.
+- **Escalabilidad.** El entrenamiento se realiza completamente en memoria, lo
+  que es aceptable a la escala actual (30 072 filas en el dataset y 8 645 filas
+  diurnas de entrenamiento). La referencia medida fue 1,253 s de ajuste, 0,004 s
+  para predecir 5 808 filas y un pico de 160,5 MiB del proceso con BLAS de un
+  solo hilo. Son mediciones dependientes del entorno, no un presupuesto
+  garantizado; por ahora no se justifica ninguna optimización.
+- **Datos y evaluación.** 2016 contiene 242 días retenidos y 5 808 filas, con
+  huecos conocidos. La comparación final debe usar las horas diurnas comunes
+  compartidas y 2016 no debe emplearse para ajustar hiperparámetros. 2017
+  permanece intacto hasta la evaluación final.
+- **Reproducibilidad (incidencia abierta).** `docs/data_quality.md` registra el
+  SHA-256 `39ae336061aac264dd9c76a1c02d25e38ba17a77b091350f55ca93acb1d68329`,
+  mientras que el CSV publicado y su contenido en HEAD tienen
+  `ac157e8606e3355606a954184444ede2d2221147f75522d56c416ca70f22a0d3`. La
+  discrepancia no se debe a diferencias CRLF. Debe resolverse con la persona
+  responsable de los datos antes del ajuste final, sin elegir unilateralmente
+  un nuevo hash canónico.
