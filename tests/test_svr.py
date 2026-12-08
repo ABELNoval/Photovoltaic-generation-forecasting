@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from src.models.svr_model import SVRModel
-from src.models.utils import postprocess_predictions, split_xy
+from src.models.utils import load_model, postprocess_predictions, save_model, split_xy
 from src.data.dataset import load_dataset
 from src.data.paths import PROCESSED_DIR
 from src.schema import DAY_FLAG, REQUIRED_FEATURES, SECONDARY_FEATURES
@@ -68,6 +68,18 @@ def test_svr_requires_training_before_predict():
 
     with pytest.raises(RuntimeError, match="train"):
         SVRModel().predict(X)
+
+
+def test_svr_survives_save_and_load(tmp_path):
+    X, y = _data()
+    model = SVRModel(secondary_features=["humidity", "pressure"]).train(X, y)
+    path = tmp_path / "svr.joblib"
+
+    save_model(model, path)
+    loaded_model = load_model(path)
+
+    assert loaded_model.columns_ == model.columns_
+    pd.testing.assert_series_equal(loaded_model.predict(X), model.predict(X))
 
 
 def test_svr_real_dataset_2014_train_2015_predict_and_postprocess():
