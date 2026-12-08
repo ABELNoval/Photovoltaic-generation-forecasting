@@ -1,3 +1,6 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -70,16 +73,22 @@ def test_svr_requires_training_before_predict():
         SVRModel().predict(X)
 
 
-def test_svr_survives_save_and_load(tmp_path):
+def test_svr_survives_save_and_load():
     X, y = _data()
     model = SVRModel(secondary_features=["humidity", "pressure"]).train(X, y)
-    path = tmp_path / "svr.joblib"
 
-    save_model(model, path)
-    loaded_model = load_model(path)
+    # Keep temporary artifacts inside the writable project workspace. pytest's
+    # default tmp_path fixture scans the user-wide pytest temp directory, which
+    # may be inaccessible on Windows due to its ACLs.
+    with TemporaryDirectory(
+        prefix="svr-test-", dir=Path(__file__).resolve().parents[1]
+    ) as temporary_dir:
+        path = Path(temporary_dir) / "svr.joblib"
+        save_model(model, path)
+        loaded_model = load_model(path)
 
-    assert loaded_model.columns_ == model.columns_
-    pd.testing.assert_series_equal(loaded_model.predict(X), model.predict(X))
+        assert loaded_model.columns_ == model.columns_
+        pd.testing.assert_series_equal(loaded_model.predict(X), model.predict(X))
 
 
 def test_svr_real_dataset_2014_train_2015_predict_and_postprocess():
