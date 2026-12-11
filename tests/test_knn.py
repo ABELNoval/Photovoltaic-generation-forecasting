@@ -4,8 +4,13 @@ import pytest
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.preprocessing import StandardScaler
 
+from src.data.dataset import load_dataset
+from src.data.paths import PROCESSED_DIR
+from src.evaluation.periods import select_period
+from src.evaluation.run import run_models
 from src.models.knn import KNNModel
-from src.schema import REQUIRED_FEATURES, SECONDARY_FEATURES
+from src.models.utils import split_xy
+from src.schema import DAY_FLAG, REQUIRED_FEATURES, SECONDARY_FEATURES, TIMESTAMP
 
 
 def _data(n=60, seed=0):
@@ -75,3 +80,58 @@ def test_knn_requires_training_before_predict():
     X, _ = _data()
     with pytest.raises(RuntimeError, match="train"):
         KNNModel().predict(X)
+
+
+@pytest.mark.parametrize("year", [2014, 2015])
+def test_knn_runs_reproducibly_in_shared_pipeline_on_complete_dataset(year, tmp_path):
+    df = load_dataset(PROCESSED_DIR / "dataset_ID003.csv")
+    train_period = (f"{year}-05-01", f"{year}-05-05")
+    test_period = (f"{year}-05-06", f"{year}-05-07")
+    train_df = select_period(df, *train_period)
+    test_df = select_period(df, *test_period)
+
+    assert not train_df.empty
+    assert not test_df.empty
+    assert train_df.index.max() < test_df.index.min()
+    X_train, _ = split_xy(train_df)
+
+    models = []
+
+    def factory(_):
+        model = KNNModel()
+        models.append(model)
+        return model
+
+    first_dir = tmp_path / "first"
+    first_paths = run_models(df, train_period, test_period, factories=[factory], results_dir=first_dir)
+    first_predictions = pd.read_csv(first_paths[0])
+
+    assert len(models) == 1
+    assert models[0].mean_ is not None
+    np.testing.assert_allclose(models[0].mean_, X_train[REQUIRED_FEATURES].mean().to_numpy())
+    assert first_paths[0].name == "knn_predictions.csv"
+    assert first_predictions.columns.tolist() == [TIMESTAMP, "prediction"]
+    first_predictions.index = pd.DatetimeIndex(
+        pd.to_datetime(first_predictions[TIMESTAMP], utc=True),
+        name=TIMESTAMP,
+    )
+    assert first_predictions.index.equals(test_df.index)
+    assert np.isfinite(first_predictions["prediction"]).all()
+    assert first_predictions["prediction"].between(0.0, 1.0).all()
+
+    second_paths = run_models(
+        df,
+        train_period,
+        test_period,
+        factories=[lambda _: KNNModel()],
+        results_dir=tmp_path / "second",
+    )
+    second_predictions = pd.read_csv(second_paths[0])
+    pd.testing.assert_frame_equal(
+        first_predictions.reset_index(drop=True),
+        second_predictions,
+    )
+
+    night = test_df[DAY_FLAG] == 0
+    assert night.any()
+    assert first_predictions.loc[night.index[night], "prediction"].eq(0.0).all()
