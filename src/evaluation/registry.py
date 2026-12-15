@@ -30,7 +30,7 @@ MODEL_FACTORIES: list[ModelFactory] = [
     RescaledPersistence,
     lambda history: LinearRegressionBaseline(),
     lambda history: KNNModel(),
-    lambda history: MLPModel(),
+    lambda history: MLPModel(hidden_layer_sizes=(6, 5), activation="tanh"),
     lambda history: SVRModel(),
     lambda history: RandomForestModel(),
 ]
