@@ -15,11 +15,7 @@ Uso, desde la raíz del repositorio:
 
 import argparse
 from pathlib import Path
-
-import pandas as pd
-
 from src.data.dataset import load_dataset
-from src.evaluation.protocol import tuning_data
 from src.evaluation.validation import cross_validate, summarize
 from src.models.mlp import MLPModel
 
@@ -85,7 +81,6 @@ def main() -> None:
     args = parser.parse_args()
 
     df = load_dataset(args.data)
-    history = tuning_data(df)
 
     candidates = build_candidates(args.two_layer)
     print(f"Evaluando {len(candidates)} configuraciones con {args.n_splits} pliegues...")
