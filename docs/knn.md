@@ -106,3 +106,67 @@ RMSE de esos mismos candidatos en cada pliegue (todos con `k = 11`):
    python -m src.evaluation.tune_knn --k 11 13 15 19 25 31 41 61 \
        --metrics manhattan --features base+humidity --output knn_tuning_extra_k.csv
    ```
+
+## Predicciones de 2016
+
+Con la configuración ya fijada, el modelo se entrena con todas las horas de
+luz de 2014–2015 (8 645) y predice las 5 808 horas de 2016 que tiene el
+dataset (242 días). El archivo se genera con:
+
+```bash
+python -m src.evaluation.tune_knn --predict
+```
+
+Escribe `results/knn_predictions.csv` y lo comprueba con las mismas funciones
+que usa `score.py`. `tests/test_tune_knn.py` repite esas comprobaciones:
+
+| Comprobación | Resultado |
+|---|---|
+| Columnas `timestamp_utc,prediction`, horas en punto y sin repetir | sí |
+| Fechas en UTC con offset (`+00:00`), las mismas 5 808 horas del dataset | sí |
+| Valores finitos dentro de [0, 1] | sí (de 0 a 0,943) |
+| Noche a cero (2 661 horas) | sí |
+| Cobertura de las horas de luz con potencia observada (3 147) | 100 % |
+
+No se calcularon métricas de 2016: la comparación corresponde al issue #61, y
+la configuración no se reajusta con ella. `results/` no se versiona, así que
+el archivo se regenera con el comando anterior. El kNN no tiene aleatoriedad:
+dos ejecuciones dieron el mismo archivo, con SHA-256
+`15041907d0a5aef05c2ea705d3d5407234f9c7ef31e607b28aa47165e8b3964e` (con las
+versiones de `requirements.txt`).
+
+## Coste
+
+Medido en un PC con Windows 11 y Python 3.15. La memoria se midió con
+`tracemalloc`.
+
+| Paso | Tiempo | Memoria máxima |
+|---|---|---:|
+| Entrenar con 2014–2015 (solo estandariza y guarda los datos) | ~2 ms | 2,3 MB |
+| Predecir 2016 con Manhattan | 1,3–1,4 s | ~108 MB |
+| Predecir 2016 con la euclidiana, como referencia | 1,2 s | ~108 MB |
+| Validación completa (108 candidatos × 5 pliegues) | 3–4 min | — |
+
+Todo el coste está en la predicción: cada hora se compara con todas las de
+entrenamiento. La memoria la marcan los bloques de diferencias de `predict`
+(64 filas × 8 645 horas × 11 variables, unos 49 MB cada uno), y por eso se
+predice por bloques (`CHUNK_SIZE`).
+
+## Limitaciones
+
+- **Promedia y no extrapola.** La predicción es la media de 11 potencias
+  observadas, así que nunca sale del rango del entrenamiento y es de esperar
+  que suavice los extremos (picos de cielo despejado y horas muy nubladas).
+  Se comprobará en el análisis de errores de la fase 4.
+- **Todas las variables pesan lo mismo.** Tras estandarizar, la distancia no
+  sabe que `ghi` importa más que, por ejemplo, `cloud_high`. Elegir variables
+  lo mitiga, pero no lo resuelve; ponderarlas sería una mejora posible.
+- **El coste crece con el entrenamiento.** Predecir es proporcional al número
+  de horas de entrenamiento. Si en la evaluación final se entrena también con
+  2016 (3 147 horas de luz más), predecir costará alrededor de un 36 % más.
+- **Huecos en los datos.** De 2016 quedan 242 días: de enero a marzo solo 17 y
+  de agosto solo 5 (`docs/data_quality.md`). La comparación de 2016 pesa poco
+  el final del invierno y el verano tardío. El entrenamiento también tiene
+  huecos, con 62 días descartados en 2015.
+- **Rango de `k` acotado.** El error seguía bajando en `k = 11`, el máximo
+  acordado (decisión 4), aunque por encima la mejora es pequeña.
