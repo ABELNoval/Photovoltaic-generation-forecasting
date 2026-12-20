@@ -52,6 +52,42 @@ def test_knn_matches_scikit_learn_reference():
     np.testing.assert_allclose(ours.to_numpy(), expected)
 
 
+def test_knn_distance_decides_which_hours_are_nearest():
+    # Desde (0, 0), B = (2, 2) está a 2,83 en euclidiana y a 4 en Manhattan;
+    # A = (3, 0) y C = (0, 3) están a 3 en las dos. Las dos columnas toman los
+    # mismos valores, así que la estandarización las escala por igual.
+    X, _ = _data(n=4)
+    X[REQUIRED_FEATURES] = 0.0
+    X["ghi"] = [3.0, 2.0, 0.0, 10.0]
+    X["temperature"] = [0.0, 2.0, 3.0, 10.0]
+    y = pd.Series([0.2, 0.6, 0.2, 0.9], index=X.index)
+    query = X.iloc[[0]].copy()
+    query[["ghi", "temperature"]] = 0.0
+
+    default = KNNModel(k=1)
+    assert default.metric == "euclidean"
+    assert default.train(X, y).predict(query).iloc[0] == pytest.approx(0.6)  # B
+    manhattan = KNNModel(k=1, metric="manhattan").train(X, y).predict(query)
+    assert manhattan.iloc[0] == pytest.approx(0.2)  # A o C, con la misma potencia
+
+
+def test_knn_manhattan_matches_scikit_learn_reference():
+    X, y = _data(n=200, seed=1)
+    train_X, train_y, test_X = X.iloc[:150], y.iloc[:150], X.iloc[150:]
+    ours = KNNModel(k=5, metric="manhattan").train(train_X, train_y).predict(test_X)
+
+    scaler = StandardScaler().fit(train_X[REQUIRED_FEATURES])
+    reference = KNeighborsRegressor(n_neighbors=5, metric="manhattan")
+    reference.fit(scaler.transform(train_X[REQUIRED_FEATURES]), train_y)
+    expected = reference.predict(scaler.transform(test_X[REQUIRED_FEATURES]))
+    np.testing.assert_allclose(ours.to_numpy(), expected)
+
+
+def test_knn_rejects_unknown_distance():
+    with pytest.raises(ValueError, match="metric"):
+        KNNModel(metric="cosine")
+
+
 def test_knn_scales_with_training_statistics_only():
     X, y = _data()
     model = KNNModel().train(X, y)

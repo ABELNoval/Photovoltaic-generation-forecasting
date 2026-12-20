@@ -7,6 +7,10 @@ numpy. scikit-learn queda como referencia de comparación para el informe.
 
 Las variables se estandarizan con la media y la desviación del entrenamiento
 (`train`), nunca con los datos que se predicen.
+
+La distancia (`metric`) es euclidiana por defecto; con "manhattan" se suman
+las diferencias absolutas, de modo que una sola variable muy distinta pesa
+menos que al elevarla al cuadrado.
 """
 
 import numpy as np
@@ -20,15 +24,20 @@ from src.schema import REQUIRED_FEATURES
 # es de unos 100 MB; con bloques de 1024 filas supera 1,5 GB.
 CHUNK_SIZE = 64
 
+DISTANCES = ("euclidean", "manhattan")
+
 
 class KNNModel(ModelInterface):
     name = "knn"
 
-    def __init__(self, k: int = 5, features: list[str] | None = None):
+    def __init__(self, k: int = 5, features: list[str] | None = None, metric: str = "euclidean"):
         if k < 1:
             raise ValueError(f"k debe ser al menos 1, no {k}.")
+        if metric not in DISTANCES:
+            raise ValueError(f"metric debe ser una de {DISTANCES}, no {metric!r}.")
         self.k = k
         self.features = list(REQUIRED_FEATURES if features is None else features)
+        self.metric = metric
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
         self.X_train_: np.ndarray | None = None
@@ -55,10 +64,14 @@ class KNNModel(ModelInterface):
         predictions = np.empty(len(values))
         for start in range(0, len(values), CHUNK_SIZE):
             chunk = values[start : start + CHUNK_SIZE]
-            # Distancia euclidiana al cuadrado: ordena igual que la distancia
-            # y evita la raíz.
             diff = chunk[:, None, :] - self.X_train_[None, :, :]
-            squared = np.einsum("ijk,ijk->ij", diff, diff)
-            nearest = np.argpartition(squared, self.k - 1, axis=1)[:, : self.k]
+            if self.metric == "manhattan":
+                # El valor absoluto se escribe sobre diff para no duplicar memoria.
+                distances = np.abs(diff, out=diff).sum(axis=2)
+            else:
+                # Distancia euclidiana al cuadrado: ordena igual que la distancia
+                # y evita la raíz.
+                distances = np.einsum("ijk,ijk->ij", diff, diff)
+            nearest = np.argpartition(distances, self.k - 1, axis=1)[:, : self.k]
             predictions[start : start + CHUNK_SIZE] = self.y_train_[nearest].mean(axis=1)
         return pd.Series(predictions, index=X.index, name="prediction")
