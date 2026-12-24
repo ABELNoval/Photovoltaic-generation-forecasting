@@ -15,16 +15,18 @@ Uso, desde la raíz del repositorio:
 
 import argparse
 from pathlib import Path
+
 from src.data.dataset import load_dataset
+from src.evaluation.registry import ModelFactory
 from src.evaluation.validation import cross_validate, summarize
-from src.models.mlp import MLPModel
+from src.models.mlp import Activation, MLPModel
 
 DEFAULT_DATA = Path("data/processed/dataset_ID003.csv")
 DEFAULT_SPLITS = 5
 DEFAULT_OUTPUT = Path("results/mlp_tuning.csv")
 
 SINGLE_LAYER_NEURONS = range(3, 12)  # 3..11
-ACTIVATIONS = ("tanh", "relu")
+ACTIVATIONS: tuple[Activation, ...] = ("tanh", "relu")
 TWO_LAYER_ARCHS = (
     (4, 3),
     (5, 4),
@@ -36,15 +38,15 @@ TWO_LAYER_ARCHS = (
 )
 
 
-def build_candidates(include_two_layer: bool = False) -> dict[str, callable]:
+def build_candidates(include_two_layer: bool = False) -> dict[str, ModelFactory]:
     """Construye el diccionario de candidatos: etiqueta -> fábrica de modelo."""
-    candidates: dict[str, callable] = {}
+    candidates: dict[str, ModelFactory] = {}
 
     # Capa única
     for n in SINGLE_LAYER_NEURONS:
         for act in ACTIVATIONS:
             label = f"mlp_1x{n}_{act}"
-            candidates[label] = lambda history, n=n, act=act: MLPModel(
+            candidates[label] = lambda _, n=n, act=act: MLPModel(
                 hidden_layer_sizes=(n,),
                 activation=act,
             )
@@ -54,7 +56,7 @@ def build_candidates(include_two_layer: bool = False) -> dict[str, callable]:
         for arch in TWO_LAYER_ARCHS:
             for act in ACTIVATIONS:
                 label = f"mlp_2x{arch[0]}_{arch[1]}_{act}"
-                candidates[label] = lambda history, arch=arch, act=act: MLPModel(
+                candidates[label] = lambda _, arch=arch, act=act: MLPModel(
                     hidden_layer_sizes=arch,
                     activation=act,
                 )
