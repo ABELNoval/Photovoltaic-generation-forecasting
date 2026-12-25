@@ -22,6 +22,7 @@ from src.models.knn import KNNModel
 from src.models.mlp import MLPModel
 from src.models.random_forest import RandomForestModel
 from src.models.svr_model import SVRModel
+from src.schema import REQUIRED_FEATURES
 
 ModelFactory = Callable[[pd.DataFrame], ModelInterface]
 
@@ -29,7 +30,8 @@ MODEL_FACTORIES: list[ModelFactory] = [
     DayAheadPersistence,
     RescaledPersistence,
     lambda history: LinearRegressionBaseline(),
-    lambda history: KNNModel(),
+    # Elegido con la validación de 2014–2015 (issue #57, docs/knn.md).
+    lambda history: KNNModel(k=11, features=[*REQUIRED_FEATURES, "humidity"], metric="manhattan"),
     lambda history: MLPModel(),
     lambda history: SVRModel(),
     lambda history: RandomForestModel(),

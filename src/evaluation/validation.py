@@ -25,6 +25,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import TimeSeriesSplit
 
@@ -66,7 +67,10 @@ def sequential_folds(df: pd.DataFrame, n_splits: int = DEFAULT_SPLITS) -> list[F
         )
 
     folds = []
-    for number, (train_pos, val_pos) in enumerate(TimeSeriesSplit(n_splits=n_splits).split(days), start=1):
+    day_positions = np.arange(len(days))
+    for number, (train_pos, val_pos) in enumerate(
+        TimeSeriesSplit(n_splits=n_splits).split(day_positions), start=1
+    ):
         train = tuning[row_days.isin(days[train_pos])]
         validation = tuning[row_days.isin(days[val_pos])]
         # Invariante de la partición: si fallara, la validación vería el pasado
