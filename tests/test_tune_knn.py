@@ -1,16 +1,27 @@
 import numpy as np
+import pandas as pd
 
 from src.data.dataset import load_dataset
 from src.data.paths import PROCESSED_DIR
 from src.evaluation.periods import select_period
 from src.evaluation.protocol import COMPARISON
 from src.evaluation.score import read_predictions
-from src.evaluation.tune_knn import build_candidates, candidate_configs, predict_comparison
+from src.evaluation.tune_knn import (
+    build_candidates,
+    candidate_configs,
+    predict_comparison,
+)
+from src.models.knn import KNNModel
 from src.schema import DAY_FLAG, REQUIRED_FEATURES, SECONDARY_FEATURES
 
 
 def test_knn_grid_covers_the_planned_values():
-    models = [factory(None) for factory in build_candidates(candidate_configs()).values()]
+    models: list[KNNModel] = []
+    for factory in build_candidates(candidate_configs()).values():
+        model = factory(pd.DataFrame())
+        assert isinstance(model, KNNModel)
+        models.append(model)
+
     assert len(models) == 9 * 2 * 6
     assert {model.k for model in models} == set(range(3, 12))
     assert {model.metric for model in models} == {"euclidean", "manhattan"}

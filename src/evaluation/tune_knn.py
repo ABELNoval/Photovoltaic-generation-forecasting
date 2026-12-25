@@ -31,6 +31,7 @@ ejemplo para explorar k fuera del rango acordado sin pisar knn_tuning.csv:
 
 import argparse
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
@@ -95,12 +96,20 @@ def rmse_by_fold(folds: pd.DataFrame, labels) -> pd.DataFrame:
     return folds.pivot(index="candidate", columns="fold", values="rmse").loc[list(labels)]
 
 
-def registered_knn(history: pd.DataFrame) -> ModelFactory:
+def registered_knn(history: pd.DataFrame) -> Callable[[pd.DataFrame], KNNModel]:
     """La fábrica del kNN en el registro, donde queda fijada la configuración elegida."""
     matches = [factory for factory in MODEL_FACTORIES if isinstance(factory(history), KNNModel)]
     if len(matches) != 1:
         raise RuntimeError(f"El registro debe tener un solo kNN y tiene {len(matches)}.")
-    return matches[0]
+    factory = matches[0]
+
+    def create_model(data: pd.DataFrame) -> KNNModel:
+        model = factory(data)
+        if not isinstance(model, KNNModel):
+            raise TypeError("La fábrica registrada para kNN no devuelve un KNNModel.")
+        return model
+
+    return create_model
 
 
 def predict_comparison(df: pd.DataFrame, results_dir: Path = RESULTS_DIR) -> tuple[Path, float]:
